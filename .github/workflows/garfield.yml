@@ -1,3 +1,17 @@
+name: garfield-daily
+on:
+  workflow_dispatch:   # 由 cron-job.org 或手動觸發
+
+permissions:
+  contents: write      # 允許 Actions 將圖片寫回 repo
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Fetch Garfield Image and Save to Repo
         run: |
           pip install -q pillow
@@ -12,11 +26,19 @@
           fi
           echo "原始漫畫網址: $IMG_URL"
 
+          # 下載原圖並轉存為標準 JPG，解決點開大圖無法讀取的問題
           curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o raw_comic
           python3 -c '
-from PIL import Image
-im = Image.open("raw_comic")
-im.seek(0)
-im.convert("RGB").save("comic.jpg", "JPEG", quality=92)
-'
+          from PIL import Image
+          im = Image.open("raw_comic")
+          im.seek(0)
+          im.convert("RGB").save("comic.jpg", "JPEG", quality=92)
+          '
           rm -f raw_comic
+
+      - name: Commit and Push comic.jpg
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add comic.jpg
+          
