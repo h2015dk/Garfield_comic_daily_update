@@ -1,16 +1,15 @@
 name: garfield-daily
 on:
-  workflow_dispatch:   # 由 cron-job.org 或手動觸發
+  workflow_dispatch:
 jobs:
   push:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch Garfield Image and Push to LINE
+      - name: Fetch, Re-host, and Push Garfield Image
         env:
           TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           TO: ${{ secrets.LINE_TO }}
         run: |
-          # 1. 從網頁 HTML 擷取實際漫畫圖檔網址 (resources.arcamax.com/newspics/...)
           IMG_URL=$(curl -sL -A "Mozilla/5.0" "https://www.arcamax.com/thefunnies/garfield/" \
             | grep -oP 'https://resources\.arcamax\.com/newspics/[^"'\'' ]+\.(gif|jpg|png)' \
             | head -n 1)
@@ -19,10 +18,17 @@ jobs:
             echo "無法取得漫畫圖片網址"
             exit 1
           fi
-          echo "抓取到的圖片網址: $IMG_URL"
 
-          # 2. 傳送 LINE Image Message
-          jq -n --arg to "$TO" --arg img "$IMG_URL" '{
+          curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o comic_img
+
+          HOSTED_URL=$(curl -fsSL -A "garfield-line-bot/1.0" -F "file=@comic_img" https://0x0.st | tr -d '[:space:]')
+          if [ -z "$HOSTED_URL" ]; then
+            echo "圖床上傳失敗"
+            exit 1
+          fi
+          echo "轉存後的圖片網址: $HOSTED_URL"
+
+          jq -n --arg to "$TO" --arg img "$HOSTED_URL" '{
             to: $to,
             messages: [{
               type: "image",
