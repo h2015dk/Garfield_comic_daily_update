@@ -18,37 +18,16 @@ jobs:
             echo "無法取得漫畫圖片網址"
             exit 1
           fi
-          echo "原始漫畫網址: $IMG_URL"
 
-          curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o comic_img || true
-
-          HOSTED_URL=""
-
-          # 1. 嘗試 catbox.moe
-          if [ -s comic_img ]; then
-            HOSTED_URL=$(curl -fsSL -A "Mozilla/5.0" \
-              -F "reqtype=fileupload" \
-              -F "fileToUpload=@comic_img" \
-              https://catbox.moe/user/api.php | tr -d '[:space:]' || true)
+          # 確保網址為合法 HTTPS URL
+          if [[ ! "$IMG_URL" =~ ^https:// ]]; then
+            echo "取得的網址不是合法 HTTPS URL: $IMG_URL"
+            exit 1
           fi
 
-          # 2. 若 catbox.moe 失敗，嘗試 envs.sh
-          if [ -z "$HOSTED_URL" ] && [ -s comic_img ]; then
-            HOSTED_URL=$(curl -fsSL -A "Mozilla/5.0" \
-              -F "file=@comic_img" \
-              https://envs.sh | tr -d '[:space:]' || true)
-          fi
+          echo "推送圖片網址: $IMG_URL"
 
-          # 3. 若圖床全部失敗，退回使用原始漫畫網址
-          if [ -z "$HOSTED_URL" ]; then
-            echo "圖床暫時無法使用，改用原始漫畫網址推送"
-            FINAL_IMG="$IMG_URL"
-          else
-            echo "轉存後的圖片網址: $HOSTED_URL"
-            FINAL_IMG="$HOSTED_URL"
-          fi
-
-          jq -n --arg to "$TO" --arg img "$FINAL_IMG" '{
+          jq -n --arg to "$TO" --arg img "$IMG_URL" '{
             to: $to,
             messages: [{
               type: "image",
