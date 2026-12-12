@@ -10,8 +10,9 @@ jobs:
           TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           TO: ${{ secrets.LINE_TO }}
         run: |
+          # 1. 從網頁 HTML 擷取實際漫畫圖檔網址 (resources.arcamax.com/newspics/...)
           IMG_URL=$(curl -sL -A "Mozilla/5.0" "https://www.arcamax.com/thefunnies/garfield/" \
-            | grep -oP '(?<=property="og:image" content=")[^"]+' \
+            | grep -oP 'https://resources\.arcamax\.com/newspics/[^"'\'' ]+\.(gif|jpg|png)' \
             | head -n 1)
 
           if [ -z "$IMG_URL" ]; then
@@ -20,6 +21,7 @@ jobs:
           fi
           echo "抓取到的圖片網址: $IMG_URL"
 
+          # 2. 傳送 LINE Image Message
           jq -n --arg to "$TO" --arg img "$IMG_URL" '{
             to: $to,
             messages: [{
