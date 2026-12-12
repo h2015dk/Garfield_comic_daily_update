@@ -5,7 +5,7 @@ jobs:
   push:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch, Re-host, and Push Garfield Image
+      - name: Fetch Garfield Image and Push to LINE
         env:
           TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           TO: ${{ secrets.LINE_TO }}
@@ -20,28 +20,35 @@ jobs:
           fi
           echo "原始漫畫網址: $IMG_URL"
 
-          curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o comic_img
+          curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o comic_img || true
 
-          # 1. 優先嘗試 0x0.st
-          HOSTED_URL=$(curl -fsSL -A "garfield-line-bot/1.0" -F "file=@comic_img" https://0x0.st | tr -d '[:space:]' || true)
+          HOSTED_URL=""
 
-          # 2. 若 0x0.st 失敗（例如 503），改用 litterbox.catbox.moe（保留 24 小時，足夠 LINE 抓取）
-          if [ -z "$HOSTED_URL" ]; then
-            echo "0x0.st 暫時無法使用，改用 litterbox.catbox.moe"
-            HOSTED_URL=$(curl -fsSL -A "garfield-line-bot/1.0" \
+          # 1. 嘗試 catbox.moe
+          if [ -s comic_img ]; then
+            HOSTED_URL=$(curl -fsSL -A "Mozilla/5.0" \
               -F "reqtype=fileupload" \
-              -F "time=24h" \
               -F "fileToUpload=@comic_img" \
-              https://litterbox.catbox.moe/resources/internals/api.php | tr -d '[:space:]' || true)
+              https://catbox.moe/user/api.php | tr -d '[:space:]' || true)
           fi
 
+          # 2. 若 catbox.moe 失敗，嘗試 envs.sh
+          if [ -z "$HOSTED_URL" ] && [ -s comic_img ]; then
+            HOSTED_URL=$(curl -fsSL -A "Mozilla/5.0" \
+              -F "file=@comic_img" \
+              https://envs.sh | tr -d '[:space:]' || true)
+          fi
+
+          # 3. 若圖床全部失敗，退回使用原始漫畫網址
           if [ -z "$HOSTED_URL" ]; then
-            echo "所有圖床皆上傳失敗"
-            exit 1
+            echo "圖床暫時無法使用，改用原始漫畫網址推送"
+            FINAL_IMG="$IMG_URL"
+          else
+            echo "轉存後的圖片網址: $HOSTED_URL"
+            FINAL_IMG="$HOSTED_URL"
           fi
-          echo "轉存後的圖片網址: $HOSTED_URL"
 
-          jq -n --arg to "$TO" --arg img "$HOSTED_URL" '{
+          jq -n --arg to "$TO" --arg img "$FINAL_IMG" '{
             to: $to,
             messages: [{
               type: "image",
