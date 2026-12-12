@@ -1,0 +1,33 @@
+name: garfield-daily
+on:
+  workflow_dispatch:   # 由 cron-job.org 或手動觸發
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Garfield Image and Push to LINE
+        env:
+          TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          TO: ${{ secrets.LINE_TO }}
+        run: |
+          IMG_URL=$(curl -sL -A "Mozilla/5.0" "https://www.arcamax.com/thefunnies/garfield/" \
+            | grep -oP '(?<=property="og:image" content=")[^"]+' \
+            | head -n 1)
+
+          if [ -z "$IMG_URL" ]; then
+            echo "無法取得漫畫圖片網址"
+            exit 1
+          fi
+          echo "抓取到的圖片網址: $IMG_URL"
+
+          jq -n --arg to "$TO" --arg img "$IMG_URL" '{
+            to: $to,
+            messages: [{
+              type: "image",
+              originalContentUrl: $img,
+              previewImageUrl: $img
+            }]
+          }' | curl --fail-with-body -sS https://api.line.me/v2/bot/message/push \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d @-
