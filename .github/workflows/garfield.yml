@@ -18,12 +18,25 @@ jobs:
             echo "無法取得漫畫圖片網址"
             exit 1
           fi
+          echo "原始漫畫網址: $IMG_URL"
 
           curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o comic_img
 
-          HOSTED_URL=$(curl -fsSL -A "garfield-line-bot/1.0" -F "file=@comic_img" https://0x0.st | tr -d '[:space:]')
+          # 1. 優先嘗試 0x0.st
+          HOSTED_URL=$(curl -fsSL -A "garfield-line-bot/1.0" -F "file=@comic_img" https://0x0.st | tr -d '[:space:]' || true)
+
+          # 2. 若 0x0.st 失敗（例如 503），改用 litterbox.catbox.moe（保留 24 小時，足夠 LINE 抓取）
           if [ -z "$HOSTED_URL" ]; then
-            echo "圖床上傳失敗"
+            echo "0x0.st 暫時無法使用，改用 litterbox.catbox.moe"
+            HOSTED_URL=$(curl -fsSL -A "garfield-line-bot/1.0" \
+              -F "reqtype=fileupload" \
+              -F "time=24h" \
+              -F "fileToUpload=@comic_img" \
+              https://litterbox.catbox.moe/resources/internals/api.php | tr -d '[:space:]' || true)
+          fi
+
+          if [ -z "$HOSTED_URL" ]; then
+            echo "所有圖床皆上傳失敗"
             exit 1
           fi
           echo "轉存後的圖片網址: $HOSTED_URL"
