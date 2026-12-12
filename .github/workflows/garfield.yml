@@ -1,14 +1,18 @@
 name: garfield-daily
 on:
-  workflow_dispatch:
+  workflow_dispatch:   # 由 cron-job.org 或手動觸發
+
+permissions:
+  contents: write      # 允許 Actions 將圖片寫回 repo
+
 jobs:
   push:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch Garfield Image and Push to LINE
-        env:
-          TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
-          TO: ${{ secrets.LINE_TO }}
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch Garfield Image and Save to Repo
         run: |
           IMG_URL=$(curl -sL -A "Mozilla/5.0" "https://www.arcamax.com/thefunnies/garfield/" \
             | grep -oP 'https://resources\.arcamax\.com/newspics/[^"'\'' ]+\.(gif|jpg|png)' \
@@ -18,16 +22,33 @@ jobs:
             echo "無法取得漫畫圖片網址"
             exit 1
           fi
+          echo "原始漫畫網址: $IMG_URL"
 
-          # 確保網址為合法 HTTPS URL
-          if [[ ! "$IMG_URL" =~ ^https:// ]]; then
-            echo "取得的網址不是合法 HTTPS URL: $IMG_URL"
-            exit 1
+          # 下載原圖並轉存為標準 JPG（相容性最高，解決 GIF 點開無法讀取問題）
+          curl -fsSL -A "Mozilla/5.0" "$IMG_URL" -o raw_comic
+          convert raw_comic[0] comic.jpg
+          rm -f raw_comic
+
+      - name: Commit and Push comic.jpg
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add comic.jpg
+          if ! git diff --cached --quiet; then
+            git commit -m "Update daily Garfield comic"
+            git push
           fi
 
-          echo "推送圖片網址: $IMG_URL"
+      - name: Push Image to LINE
+        env:
+          TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          TO: ${{ secrets.LINE_TO }}
+        run: |
+          # 使用當前分支與 repo 的 raw.githubusercontent.com 網址，並加上時間戳避免快取舊圖
+          RAW_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/comic.jpg?t=$(date +%s)"
+          echo "推送圖片網址: $RAW_URL"
 
-          jq -n --arg to "$TO" --arg img "$IMG_URL" '{
+          jq -n --arg to "$TO" --arg img "$RAW_URL" '{
             to: $to,
             messages: [{
               type: "image",
